@@ -1,0 +1,60 @@
+name: Trace viewer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/viewer.yml', 'viewer.html', 'compare.py', 'results/*.log']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Rebuild dashboard from recorded traces
+        run: |
+          make test
+          python3 compare.py results/strict.log results/budget.log --stock results/stock.log
+      - name: Test desktop and mobile layouts
+        run: |
+          python3 -m venv /tmp/duovenv
+          /tmp/duovenv/bin/pip install playwright==1.55.0
+          /tmp/duovenv/bin/python - <<'PY'
+          import shutil
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(executable_path=shutil.which('google-chrome'))
+              for width in [1300,390]:
+                  page = browser.new_page(viewport={'width':width,'height':960})
+                  errors = []
+                  page.on('pageerror', lambda exc: errors.append(str(exc)))
+                  page.goto(Path('build/comparison.html').resolve().as_uri())
+                  page.screenshot(path=f'build/screen-{width}.png', full_page=True)
+                  assert page.evaluate('document.body.scrollWidth') <= width
+                  for case in ['sleep','low','high','mix']:
+                      page.locator(f'nav button[value="{case}"]').click()
+                      page.select_option('#run','2')
+                      assert page.locator('.track').count() == 3
+                  page.locator('#budget button').nth(4).click()
+                  assert page.locator('#time').input_value() == '4'
+                  page.click('#play')
+                  page.wait_for_function("document.getElementById('time').value > 4")
+                  page.click('#play')
+                  with page.expect_download() as event:
+                      page.click('#export')
+                  assert len(event.value.path().read_text().splitlines()) == 145
+                  assert not errors, errors
+                  page.close()
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: viewer
+          path: |
+            build/*.html
+            build/*.png
