@@ -8,7 +8,44 @@ DuoSched-RV implements two fixed queues inside the xv6 RISC-V kernel. Under cont
 
 ![Three QEMU scheduling traces aligned at the first budgeted low turn](trace-preview.png)
 
-Open the downloaded HTML locally. It contains the recorded traces, works offline and needs no installation. Select a workload, play through a run, or click a tick to inspect the process and its current slice. Export the selected run as CSV for analysis.
+## Quick start
+
+**View the recorded results.** Download [DuoSched-RV.html](https://github.com/Asad-NCS/DuoSched-RV/raw/refs/heads/main/DuoSched-RV.html) and open it in a browser. It works offline without Linux, Git or QEMU. Select a workload, play a run, click a tick to inspect its process or export the run as CSV.
+
+**Run the kernel.** Use a Linux terminal with Bash, Git and internet access. Ubuntu 24.04 is the tested environment. On Ubuntu or Debian, the script uses `apt-get` and may ask for your `sudo` password to install missing packages. On other Linux distributions, install any tools the script reports missing using your own package manager.
+
+### Windows setup (once)
+
+If you already have Ubuntu on WSL 2, open it and skip to the build instructions. Otherwise open **PowerShell as administrator** and run the [WSL installation command](https://learn.microsoft.com/en-us/windows/wsl/install).
+
+~~~powershell
+wsl --install -d Ubuntu-24.04
+~~~
+
+Restart Windows if prompted. Open Ubuntu and create your Linux username and password. To reopen that distribution later, run `wsl -d Ubuntu-24.04` in PowerShell. Use the Ubuntu terminal for all remaining commands, even if Docker Desktop is your default WSL distribution.
+
+### Build in Linux or Ubuntu on WSL
+
+Check Git with `git --version`. If it is missing on Ubuntu, run `sudo apt-get update && sudo apt-get install -y git` first. Keep the working copy in your Linux home folder because the xv6 build path cannot contain spaces.
+
+~~~sh
+cd ~
+git clone https://github.com/Asad-NCS/DuoSched-RV.git
+cd DuoSched-RV
+bash setup.sh
+~~~
+
+Already cloned the repository? Run `git pull --ff-only` inside your existing Linux clone, then `bash setup.sh`.
+
+Setup checks the RISC-V compiler, binutils, QEMU and host build tools. It fetches the pinned MIT xv6 revision, runs the host tests and builds all three kernels and guest filesystems. You can rerun it without replacing existing source trees.
+
+### Boot and try a workload
+
+~~~sh
+make -C build/strict qemu CPUS=1
+~~~
+
+When the xv6 shell prints `$`, type `duotest mix`. With both workers ready, the expected strict result is **48 high, 0 low**. Press **Ctrl+A**, release, then press **X** to return to Linux. Repeat with `build/budget` to see **32 high, 16 low** in the reference run.
 
 ## Results
 
@@ -35,32 +72,17 @@ The same-class tests expose a difference hidden in the totals. Both workers rece
 
 A high process that wakes just after a low dispatch can wait for the rest of that slice. The budget gives a queue an opportunity to run. It does not promise exact shares for individual tasks.
 
-## Quick start
-
-The [trace explorer](https://github.com/Asad-NCS/DuoSched-RV/raw/refs/heads/main/DuoSched-RV.html) is a standalone HTML file. Download it and open it in a browser to view the archived measurements without installing anything.
-
-To run the actual kernel, use Linux or Ubuntu under WSL 2. On Windows, install Ubuntu 24.04 once from an administrator PowerShell with `wsl --install -d Ubuntu-24.04`, then complete the Ubuntu account setup. Run the following in the Linux terminal, inside its home directory (xv6's build path must not contain spaces).
-
-~~~sh
-cd ~
-git clone https://github.com/Asad-NCS/DuoSched-RV.git
-cd DuoSched-RV
-bash setup.sh
-~~~
-
-Setup installs missing dependencies using apt on Ubuntu/Debian, fetches MIT xv6 at the pinned revision, runs the host tests, prepares all three variants, and builds the kernels and guest filesystems. It can be rerun without overwriting existing source trees.
-
-Boot the strict scheduler with `make -C build/strict qemu CPUS=1`. At the xv6 prompt, try `duotest mix`.
-
 ## Reproduce the experiments
 
-From the same repository, run:
+To collect new data and generate your own dashboard, run this in the Linux repository directory. You can also use it in place of the initial setup command.
 
 ~~~sh
 bash setup.sh --benchmark
 ~~~
 
-This runs the four workloads three times on each policy, checks invalid inputs, runs xv6's quick regression suite on each build, and generates **build/comparison.html** with your results. It rebuilds the guest filesystems and overwrites the generated benchmark logs. Open that HTML locally. To regenerate the viewer from archived logs only, use:
+This runs the four workloads three times on each policy, checks invalid inputs, runs xv6's quick regression suite on each build, and generates **build/comparison.html** with your results. It rebuilds the guest filesystems and overwrites the generated benchmark logs. In WSL, run `explorer.exe build` from the repository and double-click `comparison.html`.
+
+To rebuild the dashboard from the archived logs without running QEMU, use the following command. It also writes to `build/comparison.html`.
 
 ~~~sh
 python3 compare.py results/strict.log results/budget.log --stock results/stock.log
