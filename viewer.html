@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DuoSched-RV · CPU trace explorer</title>
+<style>
+:root{--ink:#162331;--sub:#576775;--rule:#d8dfe2;--hi:#076863;--lo:#c14c21;--paper:#f3f5f4;--mono:ui-monospace,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Arial,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#102731;color:white}header>div,main{max-width:1220px;padding:0 4vw;margin:auto}header>div,.row,nav,.brand,.key,.legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header>div,.row{justify-content:space-between}
+header>div{min-height:66px}.brand{font-weight:700;letter-spacing:-.65px;font-size:21px;gap:12px}.brand i{width:28px;height:22px;transform:skewX(-15deg);background:linear-gradient(90deg,#63dfc9 0 30%,transparent 30% 40%,#63dfc9 40% 60%,transparent 60% 70%,#ffa777 70%)}header small,.mono{font:13px var(--mono)}header small{color:#bed1d6}
+main{padding-bottom:40px}h1{font-size:clamp(30px,4vw,44px);letter-spacing:-1.8px;line-height:1.08;margin:0}h2{font-size:19px;letter-spacing:-.5px;margin:0}p{margin:7px 0;color:var(--sub)}.intro{margin:34px 0 22px}
+button,select{font:600 14px Arial;color:inherit;background:white;border:1px solid #cbd5d9;border-radius:6px;padding:10px 14px;cursor:pointer}button:hover,select:hover{background:#edf5f4}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #4689db;outline-offset:2px}button:disabled{opacity:.5;cursor:default}
+nav{gap:4px}nav button{background:transparent;color:#4e626c;border-color:transparent;padding:10px 13px}nav button[aria-pressed=true]{color:#fff;background:#173745}
+section{background:white;border:1px solid var(--rule);border-radius:12px;margin:16px 0;overflow:hidden}
+.pad{padding:21px 24px}.legend{font-size:13px;color:var(--sub);gap:18px}.key{gap:7px}.key:before{content:'';width:12px;height:12px;border-radius:2px;background:var(--hi)}.key.low:before{background:var(--lo)}.key.blank:before,.gap{background:repeating-linear-gradient(135deg,#eef1f1 0 3px,#d1dadc 3px 4px)}
+.ruler,.lane{display:grid;grid-template-columns:135px minmax(0,1fr);align-items:center}.ruler{font:12px var(--mono);color:var(--sub);height:30px}.ticks,.track{display:flex;position:relative}.ticks span{flex:1;white-space:nowrap;width:0}.lane{padding:9px 0}.lane b{display:block;letter-spacing:-.3px}.lane small{color:var(--sub);font:12px var(--mono)}
+.track{height:43px;gap:1px;background:#fff}.track>*{flex:1;min-width:0;position:relative;padding:0;border:0;border-radius:2px}
+.track button{background:var(--hi);color:white;font:12px var(--mono)}.track button.lo{background:var(--lo)}.track .dim{opacity:.6}
+.track button:hover{filter:brightness(1.2)}.track .active{z-index:2;outline:2px solid var(--ink);outline-offset:2px}.track .active:after{content:'';position:absolute;inset:-9px 49%;border-left:1px solid #122330}
+.track .empty{background:#f5f6f7}.controls{padding:15px 24px;background:#f8faf9;border-top:1px solid var(--rule);display:flex;align-items:center;gap:14px}
+.controls button{width:86px;padding:9px 0}.controls input{flex:1;min-width:50px;accent-color:#143c4d;cursor:pointer}
+.inspector{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));border-top:1px solid var(--rule)}
+.inspector>div{padding:14px 24px;border-right:1px solid var(--rule)}.inspector>div:last-child{border:0}.inspector span{font:13px var(--mono);display:block;margin-top:5px;color:var(--sub)}.inspector strong{font-size:14px}.result{background:#e3f1ec;border-left:4px solid var(--hi);padding:14px 17px;margin:18px 0;font-size:16px;line-height:1.5}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right}th,td{padding:14px 21px;border-top:1px solid #e4e8ea}th{color:var(--sub);font-size:12px;background:#f8faf9}td{font:14px var(--mono)}td:first-child,th:first-child{text-align:left}td:first-child{font:600 15px Arial}td.bar{width:22%}.bar div{display:inline-block;vertical-align:middle;width:56%;height:10px;border-radius:3px;background:#e9edee;text-align:left;margin-right:12px;overflow:hidden}.bar i{display:block;height:100%;background:var(--lo)}details{color:var(--sub);font-size:14px}summary{font-weight:bold;cursor:pointer}details p{max-width:880px}
+@media(max-width:760px){header small{display:none}.pad,.controls{padding:15px}.ruler,.lane{grid-template-columns:86px minmax(0,1fr)}.lane b{font-size:13px}.lane small{font-size:10px}.intro{margin:22px 0 13px}.inspector>div{padding:10px 15px;border-bottom:1px solid var(--rule)}nav{display:grid;grid-template-columns:1fr 1fr;width:100%}nav button{font-size:13px;padding:9px 7px}.track{height:36px}.legend{gap:10px}.bar div{display:none}td,th{padding:12px}.mono{font-size:12px}.controls{gap:8px}}
+@media print{*{print-color-adjust:exact}button:not(.track button),select,input{display:none}section{break-inside:avoid}}
+</style></head>
+<body>
+<header><div><div class="brand"><i></i>DuoSched-RV</div><small>xv6-riscv &nbsp; / &nbsp; QEMU &nbsp; / &nbsp; 1 CPU</small></div></header>
+<main>
+<div class="row intro"><div><h1>CPU trace explorer</h1><p id="context"></p></div><button id="export">Export run CSV ↓</button></div>
+<div class="row"><nav aria-label="Workloads" id="cases"></nav><label>Capture &nbsp;<select id="run"></select></label></div>
+<section>
+<div class="pad"><div class="row"><h2>Execution timeline</h2><div class="legend"><span class="key">High</span><span class="key low">Low</span><span class="key blank">Missing</span></div></div>
+<div id="lanes"></div></div>
+<div class="controls"><button id="play">▶ Play</button><input type="range" id="time" min="0" value="0" aria-label="Relative tick"><output class="mono" id="pos"></output></div>
+<div class="inspector" id="detail"></div></section>
+<div class="result" aria-live="polite" id="result"></div>
+<section><div class="row pad"><h2>Queue service</h2><span class="mono" id="count"></span></div>
+<div class="scroll"><table><thead><tr><th>Policy</th><th>High</th><th>Low</th><th>Low share</th><th>Longest high streak</th><th>Median low share</th></tr></thead><tbody id="summary"></tbody></table></div></section>
+<details><summary>Reading the traces</summary>
+<p>Each column is one tick relative to the first recorded sample in that run. Select a tile or move the slider to inspect a tick. The inspector shows the original kernel tick, PID, dispatch number and charged ticks in that slice. Blank tails are outside the recorded window.</p>
+<p>Stock xv6 rotates after one tick and ignores class. Strict and budgeted policies rotate within each class, allowing two high ticks or four low ticks per dispatch. Budgeted priority gives a low process a turn after eight charged high ticks when one is ready.</p>
+<p>Shares use recorded samples. Median shares summarize all runs of this workload. A gap breaks a streak. No sample can distinguish idle time from a missed tick or prove that a process was waiting. A short capture alone cannot prove indefinite starvation.</p></details>
+</main>
+<script>
+const data = /*CAPTURE*/null;
+const el = id => document.getElementById(id);
+const labels = {stock:'Stock xv6',strict:'Strict',budget:'Budgeted'};
+const titles = {mix:'Contention',sleep:'Sleep / wake',high:'High only',low:'Low only'};
+const descriptions = {
+  mix:'A high-priority parent and a low-priority child both need the CPU.',
+  sleep:'The parent alternates between short CPU bursts and sleep while the low worker runs.',
+  high:'Two high workers rotate while their parent sleeps. The lighter shade marks the second worker.',
+  low:'Two low workers rotate while their parent sleeps. The lighter shade marks the second worker.'
+};
+const pct = x => x.toFixed(1)+'%';
+let selected, policies, rows, timer, span;
+const run=el('run'), slider=el('time'), play=el('play');
+function pause(){
+  clearInterval(timer);
+  timer=null;
+  play.textContent='▶ Play';
+}
+function selectTick(i){
+  slider.value=i;
+  el('pos').textContent='+'+i+' / '+(span-1);
+  el('detail').replaceChildren();
+  for(const mode of policies){
+    const lane=el(mode), cells=lane.children;
+    lane.querySelector('.active')?.classList.remove('active');
+    cells[i].classList.add('active');
+    const r=rows[mode], t=r.rows[0][0]+i;
+    const sample=r.rows.find(x=>x[0]===t);
+    const detail=document.createElement('div');
+    const text=sample ? 'PID '+sample[1]+' · '+(sample[2]?'Low':'High') : t>r.rows.at(-1)[0]?'Outside capture':'Missing tick';
+    detail.innerHTML='<strong>'+labels[mode]+' &nbsp; / &nbsp; '+text+'</strong><span>'+
+      (sample?'t '+t+' · dispatch '+sample[4]+' · slice '+sample[3]:'No recorded sample')+'</span>';
+    el('detail').append(detail);
+  }
+}
+function draw(){
+  pause();
+  const group=data[selected];
+  rows={};
+  for(const mode of policies) rows[mode]=group[mode].runs[+run.value];
+  span=Math.max(...Object.values(rows).map(r=>r.rows.length+r.missing));
+  if(span>4096)throw Error('Trace window too large');
+  slider.max=span-1;
+  let axis='';
+  const step=Math.ceil(span/(innerWidth<700?5:10));
+  for(let i=0;i<span;i++) axis+='<span>'+(i%step===0&&i<span-1?'+'+i:'')+'</span>';
+  el('lanes').innerHTML='<div class="ruler"><div>Tick offset</div><div class="ticks">'+axis+'</div></div>';
+  el('summary').replaceChildren();
+  for(const mode of policies){
+    const r=rows[mode], lane=document.createElement('div');
+    lane.className='lane';
+    lane.innerHTML='<div><b>'+labels[mode]+'</b><small>'+r.rows.length+' samples</small></div><div class="track" id="'+mode+'"></div>';
+    el('lanes').append(lane);
+    for(let i=0;i<span;i++){
+      const tick=r.rows[0][0]+i;
+      const x=r.rows.find(s=>s[0]===tick);
+      const cell=document.createElement(x?'button':'span');
+      if(x){
+        cell.className=x[2]?'lo':'hi';
+        if((selected==='high'||selected==='low') && x[1]===r.pids.at(-1)[0])
+          cell.classList.add('dim');
+        cell.title=labels[mode]+' · tick '+tick+' · PID '+x[1]+' · '+(x[2]?'low':'high');
+        cell.setAttribute('aria-label',cell.title);
+        cell.onclick=()=>{pause();selectTick(i)};
+      }else cell.className=tick>r.rows.at(-1)[0]?'empty':'gap';
+      el(mode).append(cell);
+    }
+    const tr=el('summary').insertRow();
+    for(const val of [labels[mode],r.high,r.low,pct(r.share),r.longest+' ticks',pct(group[mode].median)])
+      tr.insertCell().textContent=val;
+    const bar=tr.cells[3];
+    bar.className='bar';
+    bar.innerHTML='<div><i style="width:'+r.share+'%"></i></div>'+pct(r.share);
+  }
+  const s=rows.strict,b=rows.budget;
+  el('result').textContent=selected==='mix'||selected==='sleep'?
+    'Low-priority work received '+s.low+' of '+s.rows.length+' samples under strict priority and '+b.low+' of '+b.rows.length+' under the budget.' :
+    'Samples per worker in the '+(selected==='high'?'high':'low')+' queue: '+policies.map(m=>labels[m]+' '+rows[m].pids.filter(([pid])=>rows[m].rows.some(x=>x[1]===pid&&x[2]===Number(selected==='low'))).map(x=>x[1]).join(' / ')).join(' · ')+'.';
+  selectTick(Math.max(0,b.rows.find(x=>x[2])?.[0]-b.rows[0][0]||0));
+}
+function choose(key){
+  selected=key;
+  el('context').textContent=descriptions[key];
+  for(const b of el('cases').children)b.setAttribute('aria-pressed',b.value===key);
+  policies=Object.keys(labels).filter(m=>data[key][m]);
+  const counts=policies.map(m=>data[key][m].runs.length);
+  run.replaceChildren();
+  for(let i=0;i<Math.min(...counts);i++)run.add(new Option('Run '+(i+1),i));
+  el('count').textContent=counts.join(' / ')+' runs by policy';
+  draw();
+}
+slider.oninput=()=>{pause();selectTick(+slider.value)};
+run.onchange=draw;
+play.onclick=()=>{
+  if(timer)return pause();
+  if(+slider.value===span-1)selectTick(0);
+  play.textContent='Ⅱ Pause';
+  timer=setInterval(()=>{selectTick(+slider.value+1);if(+slider.value>=span-1)pause()},220);
+};
+el('export').onclick=()=>{
+  const csv=['policy,case,run,tick,pid,queue,slice_tick,dispatch'];
+  for(const mode of policies)for(const row of rows[mode].rows)csv.push([mode,selected,+run.value+1,...row].join(','));
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv.join('\n')],{type:'text/csv'}));
+  a.download='duosched-'+selected+'-'+(+run.value+1)+'.csv';
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+if(data){
+  for(const key of Object.keys(titles))if(data[key]){
+    const b=document.createElement('button');
+    b.textContent=titles[key];b.value=key;b.onclick=()=>choose(key);el('cases').append(b);
+  }
+  choose(el('cases').firstChild.value);
+}else document.querySelector('main').innerHTML='<p>Run python3 compare.py build/strict.log build/budget.log to generate the viewer with your traces.</p>';
+</script></body></html>

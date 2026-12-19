@@ -1,86 +1,76 @@
 # DuoSched-RV
 
-**How long can a background process go without a turn on the CPU?**
+How much CPU time should a background job get when a high-priority process never stops asking for it?
 
-DuoSched-RV adds a two-level scheduler to [xv6 on RISC-V](https://github.com/mit-pdos/xv6-riscv). It runs the same workloads under two priority policies, records which process was running at each sampled timer tick, and turns the traces into an interactive comparison you can open offline.
+DuoSched-RV implements two fixed queues inside the xv6 RISC-V kernel. Under continuous contention, strict priority gave the background worker **0 of 48 recorded ticks**. Allowing one low turn after eight high ticks raised that to **16 of 48**, while the high worker kept twice as much service.
 
-[Scheduling policy](kernel/duopolicy.h) · [Kernel integration](kernel/duokernel.inc) · [Workloads](user/duotest.c) · [Trace viewer](compare.py)
+**[Download the interactive trace explorer](https://github.com/Asad-NCS/DuoSched-RV/raw/refs/heads/main/DuoSched-RV.html)** · [Kernel code](kernel/duokernel.inc) · [Raw captures](results) · [QEMU test run](https://github.com/Asad-NCS/DuoSched-RV/actions/runs/50478297391)
 
-## One workload, two scheduling decisions
+Open the downloaded HTML locally. It contains the recorded traces, works offline and needs no installation. Select a workload, play through a run, or click a tick to inspect the process and its current slice. Export the selected run as CSV for analysis.
 
-Keep a high-priority process busy while a low-priority child is ready to run. At every dispatch, strict priority chooses high if possible. Budgeted priority gives low one turn after eight charged high ticks. Processes stay in their original queues throughout.
+## Results
 
-~~~text
-                     First 24 ticks of the native policy test
-Strict priority      HHHHHHHH HHHH  HHHHHHHH HHHH
-Budgeted priority    HHHHHHHH LLLL  HHHHHHHH LLLL
-~~~
+Each cell shows **high / low** samples, measured with one emulated CPU. Counts were identical across the three repetitions of each workload, for 36 captures in total.
 
-| Policy | High ticks | Low ticks | Low share |
+| Workload | Stock xv6 | Strict | Budgeted |
 |---|---:|---:|---:|
-| Strict priority | 48 | 0 | 0% |
-| Budgeted priority | 32 | 16 | 33.3% |
+| Both classes continuously ready | 24 / 24 | 48 / 0 | 32 / 16 |
+| High parent alternates work and sleep | 4 / 36 | 8 / 32 | 8 / 32 |
+| Two high workers | 48 / 0 | 48 / 0 | 48 / 0 |
+| Two low workers | 0 / 48 | 0 / 48 | 0 / 48 |
 
-These are **synthetic results** from [the 48-tick C test](tests/policy.c) with two always-runnable workers per queue and full slices. Run `make test` to reproduce them. The test also checks 23,328 combinations of process states, cursors, policy and budget. A full xv6 boot and measurements in QEMU remain to be verified.
+Under contention, the longest uninterrupted high streak was 1 tick on stock xv6, 48 on strict and 8 on budgeted. The budget mattered only when both queues needed service. When high slept, both two-level builds allowed low to run without waiting for eight high ticks.
 
-Strict priority can postpone low work indefinitely if high work is always runnable. The budget trades some high-priority responsiveness for a predictable opportunity to run background work. A high task waking just after a low dispatch can wait for the rest of a four-tick slice. A low task that blocks early can use less than its full turn.
+The same-class tests expose a difference hidden in the totals. Both workers received 24 samples each. Stock alternated every tick, while the two-level builds rotated high workers in pairs of ticks and low workers in groups of four. Use the different shades in the explorer to see that boundary.
 
-## How the kernel chooses a process
+## How it works
 
-| Rule | High | Low |
-|---|---|---|
-| Maximum slice | 2 charged ticks | 4 charged ticks |
-| Within each queue | Round robin | Round robin |
-| Assignment | Initial process starts high | `forklow()` creates a low child |
+- The initial process starts high. Ordinary fork inherits the parent's class. The new forklow system call creates a low child. Sleeping, waking and exec preserve class.
+- Each CPU keeps a round-robin cursor per class. The scheduler scans process-table slots under their locks. It keeps the selected process locked through the switch.
+- Both timer paths charge the running process. Each dispatch gets a fresh slice, at most two ticks for high and four for low. A wake-up takes effect at the next scheduling decision.
+- Strict selects high whenever possible. Budgeted gives low one turn after eight charged high ticks. If low is empty, high keeps running and the low turn remains due. Early blocking can consume less than a full slice.
+- The stock control preserves MIT's scan and one-tick preemption. It carries the same trace instrumentation and class labels for comparison, but ignores the labels when scheduling.
 
-Ordinary `fork()` inherits the parent's class. Neither `exec` nor waking from sleep changes it. Each CPU maintains a separate cursor for each queue and scans runnable process-table slots under their locks. If one queue is empty, the other can run. Budget mode keeps an overdue low turn until a low process is dispatched. A new dispatch resets the slice counter.
+A high process that wakes just after a low dispatch can wait for the rest of that slice. The budget gives a queue an opportunity to run. It does not promise exact shares for individual tasks.
 
-The [build tool](tools/prepare.py) applies the changes to two separate xv6 copies. It updates process creation, the scheduler, both timer preemption paths and the system call interface. The original source tree stays unchanged.
+## Reproduce the build
 
-## Run the experiment
-
-Use Linux or WSL with Git, Python 3, Make, a host C compiler, Perl, a RISC-V GCC toolchain and QEMU for RISC-V. From the repository root, use a clean xv6 checkout. Pin both variants to the same revision. The generator records the source commit in each build's `DUO-BASE.txt` and refuses to overwrite an existing build.
+Tested on Ubuntu 24.04.5 x86-64 with RISC-V GCC 13.3.0, QEMU 8.2.2, GNU Make 4.3 and Python 3.12.3. Use Linux or WSL in a path without spaces. The source generator leaves MIT's checkout unchanged and refuses to overwrite a build.
 
 ~~~sh
+sudo apt-get install build-essential git python3 perl bc gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu qemu-system-misc
 make test
 git clone https://github.com/mit-pdos/xv6-riscv.git xv6-riscv
-git -C xv6-riscv rev-parse HEAD
-python3 tools/prepare.py xv6-riscv strict
-python3 tools/prepare.py xv6-riscv budget
-make -C build/strict clean
-make -C build/strict qemu CPUS=1 | tee build/strict.log
+git -C xv6-riscv checkout fa2ddcb7ca87a77af579380a6eafd5aff163b44f
+for policy in stock strict budget; do
+  python3 tools/prepare.py xv6-riscv "$policy" || exit 1
+  python3 benchmark.py "$policy" --regression || exit 1
+done
+python3 compare.py build/strict.log build/budget.log --stock build/stock.log
 ~~~
 
-Run the following commands **inside xv6**. Repeat each measured workload at least three times in the same session. Run `usertests` as a regression check. Exit QEMU with Ctrl+A, then X.
+Open build/comparison.html. To rebuild the viewer from archived data, replace the three input paths with results/strict.log, results/budget.log and results/stock.log.
 
-| Command | What to look for |
+## Live demo
+
+After preparing a fresh tree, run **make -C build/strict qemu CPUS=1**. Try the commands below inside xv6. Exit with Ctrl+A, then X. Run the same commands with the budget and stock builds. If you ran regression tests first, run make clean inside the generated tree before rebooting for a fresh filesystem.
+
+| Command | Expected behavior |
 |---|---|
-| `duotest high` | Two high workers rotate with slices of at most two ticks. |
-| `duotest low` | Two low workers progress while the high parent sleeps. |
-| `duotest mix` | A continuously runnable high parent can exclude the low child under strict priority. Compare low service under the budget. |
-| `duotest sleep` | A low worker runs between bursts of high work. Check what changes when the parent wakes. |
-| `duotest invalid` | Usage message and exit status 1 before any worker is created. |
+| duotest mix | Look for the first low turn, or its absence, while high stays busy. |
+| duotest sleep | Low runs between high bursts. The work loop uses elapsed uptime, so stock can spend one of two burst ticks on low. |
+| duotest high | Both high workers rotate, with at most two ticks per turn in the two-level builds. |
+| duotest low | Both low workers rotate, with at most four ticks per turn in the two-level builds. |
+| duotest invalid | Usage message before workers are created. |
+| duotest check | Reject invalid tracing requests, including a null output pointer and a second stop. |
+| usertests -q | Run xv6's quick regression suite. All three tested builds passed. |
 
-Back in the host shell, boot the other build and repeat the same sequence.
+## Measurement boundaries
 
-~~~sh
-make -C build/budget clean
-make -C build/budget qemu CPUS=1 | tee build/budget.log
-~~~
+The trace system call uses a fixed 128-sample buffer. A new recording replaces the previous one. Only its owner can stop it. Invalid requests return -1 and overflow returns -2. Each T row records the kernel tick, PID, class (0 high or 1 low), ticks in this slice and a per-process dispatch number.
 
-## Read the traces
+Only CPU 0 is sampled. The share denominator is recorded samples. Short dispatches and idle time can go unobserved. A finite high streak demonstrates starvation risk under a known workload. It cannot establish infinite delay, exact wake latency or switching cost. The native C test independently checks 23,328 selection states and boundary cases.
 
-~~~sh
-python3 compare.py build/strict.log build/budget.log
-~~~
+## References
 
-Open **build/comparison.html** in a browser. Choose a workload and a run on each side. Select any tick to inspect the PID, dispatch number and elapsed slice ticks. The report shows per-PID sample counts, low-queue share, the median and range across runs, and the longest uninterrupted sequence of high samples. For text output, use `python3 tools/trace.py < build/strict.log`.
-
-A capture begins with `duotrace(1, 0)` and ends with `duotrace(0, buffer)`. The fixed buffer holds 128 samples. A new start replaces the previous recording, so run one experiment at a time. Only the recording owner can retrieve it. Invalid requests return -1 and overflow returns -2.
-
-The trace samples CPU 0 and includes other running system processes. Missing ticks break a streak. Idle periods and dispatches shorter than one tick can go unobserved. The sampled shares describe observed service. Exact waiting time, switching overhead and CPU utilization need additional instrumentation. A finite all-high trace illustrates starvation risk without proving infinite delay.
-
-## References and development
-
-- [MIT xv6-riscv](https://github.com/mit-pdos/xv6-riscv) and the [xv6 book](https://github.com/mit-pdos/xv6-riscv-book) for process locking, context switches, traps and system calls.
-- The two-level scheduling requirements come from the operating systems project handout.
+[MIT xv6-riscv](https://github.com/mit-pdos/xv6-riscv/tree/fa2ddcb7ca87a77af579380a6eafd5aff163b44f) and the [xv6 book](https://github.com/mit-pdos/xv6-riscv-book) explain the scheduler, locks and trap paths. The two-level requirements come from the operating systems project handout. The explorer uses timeline and selection ideas from [Perfetto](https://perfetto.dev/docs/data-sources/cpu-scheduling) and [Chrome DevTools](https://developer.chrome.com/docs/devtools/performance).
