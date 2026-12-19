@@ -1,0 +1,6 @@
+/build/
+/xv6-riscv/
+__pycache__/
+*.o
+*.log
+.env
