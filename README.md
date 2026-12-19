@@ -6,6 +6,8 @@ DuoSched-RV implements two fixed queues inside the xv6 RISC-V kernel. Under cont
 
 **[Download the interactive trace explorer](https://github.com/Asad-NCS/DuoSched-RV/raw/refs/heads/main/DuoSched-RV.html)** · [Kernel code](kernel/duokernel.inc) · [Raw captures](results) · [QEMU test run](https://github.com/Asad-NCS/DuoSched-RV/actions/runs/50478297391)
 
+![Three QEMU scheduling traces aligned at the first budgeted low turn](trace-preview.png)
+
 Open the downloaded HTML locally. It contains the recorded traces, works offline and needs no installation. Select a workload, play through a run, or click a tick to inspect the process and its current slice. Export the selected run as CSV for analysis.
 
 ## Results
