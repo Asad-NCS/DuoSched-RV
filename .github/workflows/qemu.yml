@@ -1,0 +1,53 @@
+name: xv6 scheduling experiments
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/qemu.yml', 'kernel/**', 'user/**', 'tools/**', 'benchmark.py']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    strategy:
+      fail-fast: false
+      matrix:
+        policy: [stock, strict, budget]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mit-pdos/xv6-riscv
+          ref: fa2ddcb7ca87a77af579380a6eafd5aff163b44f
+          path: xv6-riscv
+          persist-credentials: false
+      - name: Install RISC-V compiler and emulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu qemu-system-misc bc
+      - name: Build and measure
+        env:
+          MODE: ${{ matrix.policy }}
+        run: |
+          make test
+          python3 tools/prepare.py xv6-riscv "$MODE"
+          {
+            git -C xv6-riscv rev-parse HEAD
+            uname -sm
+            cat /etc/os-release
+            riscv64-linux-gnu-gcc --version
+            qemu-system-riscv64 --version
+            make --version
+            python3 --version
+          } > "build/$MODE-env.txt"
+          python3 benchmark.py "$MODE" --regression
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trace-${{ matrix.policy }}
+          path: |
+            build/*.log
+            build/*-env.txt
