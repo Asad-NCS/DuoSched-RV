@@ -26,7 +26,7 @@ def patch(tree, mode):
     edit(c, r'^#include "defs.h"', r'\g<0>' + '''
 #include "duo.h"
 #define DUO_MODE %d
-static struct spinlock duo_lock;''' % int(mode == 'budget'))
+static struct spinlock duo_lock;''' % {'strict': 0, 'budget': 1, 'stock': 2}[mode])
     edit(c, r'^(procinit\(void\)\s*\{)', r'\1' + '\n  initlock(&duo_lock, "duo");')
     edit(c, r'p->pid\s*=\s*allocpid\(\);', r'\g<0>' + '''
   p->duo_q = DUO_HIGH;
@@ -40,6 +40,17 @@ duo_fork(int low)
     # Set queue before releasing the child lock for the first time.
     edit(c, r'np->trapframe->a0\s*=\s*0;', r'\g<0>' + '''
   np->duo_q = low ? DUO_LOW : p->duo_q;''')
+    # Keep MIT's scan and one-tick preemption for the reference build.
+    if mode == 'stock':
+        original = re.search(r'^void\s+scheduler\(void\)\s*\{[\s\S]*?^\}', text, re.M)[0]
+        original = original.replace('p->state = RUNNING;',
+                                    'p->duo_used = 0;\n        p->duo_dispatch++;\n        p->state = RUNNING;')
+        inc = tree / 'kernel/duokernel.inc'
+        code = inc.read_text()
+        code = code[:code.index('static int\nduo_probe')] + original + '\n' + code[code.index('// Called with interrupts'):]
+        code = code.replace('static struct duo_state duo_cpu[NCPU];','')
+        code = code.replace('return duo_charge(&duo_cpu[id], DUO_MODE, p->duo_q, used);', 'return 1;')
+        inc.write_text(code)
     edit(c, r'^void\s+scheduler\(void\)\s*\{[\s\S]*?^\}', '''int
 %s(void)
 {
@@ -82,7 +93,7 @@ sys_forklow(void)
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('source', type=Path)
-    ap.add_argument('mode', choices=['strict', 'budget'])
+    ap.add_argument('mode', choices=['strict', 'budget', 'stock'])
     args = ap.parse_args()
     src = args.source.resolve()
     dest = ROOT / 'build' / args.mode

@@ -13,7 +13,7 @@ def read_runs(lines):
             if head or len(fields) != 8:
                 raise ValueError('missing END or malformed header')
             _, mode, case, parent, c1, c2, start, size = fields
-            if mode not in ['strict','budget'] or case not in ['high','low','mix','sleep']:
+            if mode not in ['strict','budget','stock'] or case not in ['high','low','mix','sleep']:
                 raise ValueError('unknown policy or test')
             head = mode, case
             rows = []
@@ -25,6 +25,8 @@ def read_runs(lines):
             tick, pid, q, used, seq = map(int, fields[1:])
             if q not in (0,1) or not 1 <= used <= (2,4)[q] or seq < 1 or pid <= 0:
                 raise ValueError('invalid sample or quantum exceeded')
+            if mode == 'stock' and used != 1:
+                raise ValueError('stock slice exceeded one tick')
             if expected.get(pid,q) != q or seen.setdefault(pid,q) != q:
                 raise ValueError('inconsistent process class')
             if rows and tick <= rows[-1][0]:
