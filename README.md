@@ -83,4 +83,4 @@ The trace samples CPU 0 and includes other running system processes. Missing tic
 ## References and development
 
 - [MIT xv6-riscv](https://github.com/mit-pdos/xv6-riscv) and the [xv6 book](https://github.com/mit-pdos/xv6-riscv-book) for process locking, context switches, traps and system calls.
-- The two-level scheduling requirements come from the operating systems project handout. ChatGPT/Codex assisted with the kernel overlay, tooling, tests, visualization and documentation.
+- The two-level scheduling requirements come from the operating systems project handout.
