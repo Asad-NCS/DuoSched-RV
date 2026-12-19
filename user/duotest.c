@@ -17,12 +17,22 @@ burn(uint start, uint length)
 int
 main(int argc, char **argv)
 {
+  if (argc == 2 && !strcmp(argv[1], "check")) {
+    if (duotrace(3, trace) != -1 || duotrace(0, trace) != -1 ||
+        duotrace(1, 0) < 0 || duotrace(0, 0) != -1 ||
+        duotrace(0, trace) < 0 || duotrace(0, trace) != -1) {
+      fprintf(2, "trace checks failed\n");
+      exit(1);
+    }
+    printf("trace checks passed\n");
+    exit(0);
+  }
   int mixed = argc == 2 && !strcmp(argv[1], "mix");
   int sleepy = argc == 2 && !strcmp(argv[1], "sleep");
   int low = argc == 2 && !strcmp(argv[1], "low");
   int high = argc == 2 && !strcmp(argv[1], "high");
   if (!(mixed || sleepy || low || high)) {
-    fprintf(2, "usage: duotest mix|sleep|low|high\n");
+    fprintf(2, "usage: duotest mix|sleep|low|high|check\n");
     exit(1);
   }
   int child[2], count = 0, need = (low || high) ? 2 : 1;
@@ -64,13 +74,18 @@ main(int argc, char **argv)
     fprintf(2, "duotest failed (trace %d, -2 means overflow)\n", n);
     exit(1);
   }
-  printf("BEGIN %s %s %d %d %d %d %d\n", mode ? "budget" : "strict",
+  printf("BEGIN %s %s %d %d %d %d %d\n", mode == 2 ? "stock" : mode ? "budget" : "strict",
          argv[1], getpid(), child[0], count == 2 ? child[1] : 0, (int)start, n);
   for (int i = 0; i < n; i++) {
     struct duo_sample *s = &trace[i];
     printf("T %d %d %d %d %d\n", (int)s->tick, s->pid, s->queue,
            s->used, s->dispatch);
   }
+  int low_ticks = 0;
+  for (int i = 0; i < n; i++)
+    if (trace[i].queue == DUO_LOW)
+      low_ticks++;
   printf("END\n");
+  printf("Samples: %d high, %d low (%d total)\n", n - low_ticks, low_ticks, n);
   exit(0);
 }
