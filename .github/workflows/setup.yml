@@ -1,0 +1,28 @@
+name: One-command setup
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['setup.sh', '.github/workflows/setup.yml', 'tools/prepare.py', 'kernel/**', 'user/**']
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the documented setup command
+        run: bash setup.sh
+      - name: Check that setup can be rerun
+        run: bash setup.sh
+      - name: Reproduce the measurements
+        run: bash setup.sh --benchmark
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup-results
+          path: |
+            build/*.log
+            build/comparison.html
