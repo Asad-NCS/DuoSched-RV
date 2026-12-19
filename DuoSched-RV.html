@@ -23,6 +23,13 @@ section{background:white;border:1px solid var(--rule);border-radius:12px;margin:
 .inspector>div{padding:14px 24px;border-right:1px solid var(--rule)}.inspector>div:last-child{border:0}.inspector span{font:13px var(--mono);display:block;margin-top:5px;color:var(--sub)}.inspector strong{font-size:14px}.result{background:#e3f1ec;border-left:4px solid var(--hi);padding:14px 17px;margin:18px 0;font-size:16px;line-height:1.5}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right}th,td{padding:14px 21px;border-top:1px solid #e4e8ea}th{color:var(--sub);font-size:12px;background:#f8faf9}td{font:14px var(--mono)}td:first-child,th:first-child{text-align:left}td:first-child{font:600 15px Arial}td.bar{width:22%}.bar div{display:inline-block;vertical-align:middle;width:56%;height:10px;border-radius:3px;background:#e9edee;text-align:left;margin-right:12px;overflow:hidden}.bar i{display:block;height:100%;background:var(--lo)}details{color:var(--sub);font-size:14px}summary{font-weight:bold;cursor:pointer}details p{max-width:880px}
 @media(max-width:760px){header small{display:none}.pad,.controls{padding:15px}.ruler,.lane{grid-template-columns:86px minmax(0,1fr)}.lane b{font-size:13px}.lane small{font-size:10px}.intro{margin:22px 0 13px}.inspector>div{padding:10px 15px;border-bottom:1px solid var(--rule)}nav{display:grid;grid-template-columns:1fr 1fr;width:100%}nav button{font-size:13px;padding:9px 7px}.track{height:36px}.legend{gap:10px}.bar div{display:none}td,th{padding:12px}.mono{font-size:12px}.controls{gap:8px}}
+@media(max-width:760px){
+thead{display:none}table,tbody,tr,td{display:block;width:100%}
+td,td.bar{width:100%;display:flex;justify-content:space-between;padding:5px 15px;border:0}
+td:first-child{border-top:1px solid var(--rule);background:#f5f7f7;padding:9px 15px;font-weight:bold}
+td:last-child{padding-bottom:14px}
+td:not(:first-child):before{content:attr(data-title);font:14px Arial;color:var(--sub)}
+}
 @media print{*{print-color-adjust:exact}button:not(.track button),select,input{display:none}section{break-inside:avoid}}
 </style></head>
 <body>
@@ -112,8 +119,9 @@ function draw(){
       el(mode).append(cell);
     }
     const tr=el('summary').insertRow();
-    for(const val of [labels[mode],r.high,r.low,pct(r.share),r.longest+' ticks',pct(group[mode].median)])
+    for(const val of [labels[mode],r.high,r.low,pct(r.share),r.longest+(r.longest===1?' tick':' ticks'),pct(group[mode].median)])
       tr.insertCell().textContent=val;
+    for(const c of tr.cells)c.dataset.title=document.querySelectorAll('th')[c.cellIndex].textContent;
     const bar=tr.cells[3];
     bar.className='bar';
     bar.innerHTML='<div><i style="width:'+r.share+'%"></i></div>'+pct(r.share);
