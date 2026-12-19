@@ -35,23 +35,38 @@ The same-class tests expose a difference hidden in the totals. Both workers rece
 
 A high process that wakes just after a low dispatch can wait for the rest of that slice. The budget gives a queue an opportunity to run. It does not promise exact shares for individual tasks.
 
-## Reproduce the build
+## Quick start
 
-Tested on Ubuntu 24.04.5 x86-64 with RISC-V GCC 13.3.0, QEMU 8.2.2, GNU Make 4.3 and Python 3.12.3. Use Linux or WSL in a path without spaces. The source generator leaves MIT's checkout unchanged and refuses to overwrite a build.
+The [trace explorer](https://github.com/Asad-NCS/DuoSched-RV/raw/refs/heads/main/DuoSched-RV.html) is a standalone HTML file. Download it and open it in a browser to view the archived measurements without installing anything.
+
+To run the actual kernel, use Linux or Ubuntu under WSL 2. On Windows, install Ubuntu 24.04 once from an administrator PowerShell with `wsl --install -d Ubuntu-24.04`, then complete the Ubuntu account setup. Run the following in the Linux terminal, inside its home directory (xv6's build path must not contain spaces).
 
 ~~~sh
-sudo apt-get install build-essential git python3 perl bc gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu qemu-system-misc
-make test
-git clone https://github.com/mit-pdos/xv6-riscv.git xv6-riscv
-git -C xv6-riscv checkout fa2ddcb7ca87a77af579380a6eafd5aff163b44f
-for policy in stock strict budget; do
-  python3 tools/prepare.py xv6-riscv "$policy" || exit 1
-  python3 benchmark.py "$policy" --regression || exit 1
-done
-python3 compare.py build/strict.log build/budget.log --stock build/stock.log
+cd ~
+git clone https://github.com/Asad-NCS/DuoSched-RV.git
+cd DuoSched-RV
+bash setup.sh
 ~~~
 
-Open build/comparison.html. To rebuild the viewer from archived data, replace the three input paths with results/strict.log, results/budget.log and results/stock.log.
+Setup installs missing dependencies using apt on Ubuntu/Debian, fetches MIT xv6 at the pinned revision, runs the host tests, prepares all three variants, and builds the kernels and guest filesystems. It can be rerun without overwriting existing source trees.
+
+Boot the strict scheduler with `make -C build/strict qemu CPUS=1`. At the xv6 prompt, try `duotest mix`.
+
+## Reproduce the experiments
+
+From the same repository, run:
+
+~~~sh
+bash setup.sh --benchmark
+~~~
+
+This runs the four workloads three times on each policy, checks invalid inputs, runs xv6's quick regression suite on each build, and generates **build/comparison.html** with your results. It rebuilds the guest filesystems and overwrites the generated benchmark logs. Open that HTML locally. To regenerate the viewer from archived logs only, use:
+
+~~~sh
+python3 compare.py results/strict.log results/budget.log --stock results/stock.log
+~~~
+
+Tested on Ubuntu 24.04.5 x86-64 with RISC-V GCC 13.3.0, QEMU 8.2.2, GNU Make 4.3 and Python 3.12.3. The source generator leaves MIT's checkout unchanged. If you have an existing modified xv6 checkout or a generated build from an older overlay, move the relevant folder aside before rerunning setup.
 
 ## Live demo
 
